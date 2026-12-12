@@ -1,4 +1,4 @@
-from src.data.load_data import ORLDataset
+from src.data.dataset_loader import ORLDataset
 import numpy as np
 import matplotlib.pyplot as plt
 

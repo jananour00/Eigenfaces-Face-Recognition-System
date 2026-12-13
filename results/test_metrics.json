@@ -1,0 +1,16 @@
+{
+  "closed_set_accuracy": 0.984375,
+  "known_correct_accepted": 0.84375,
+  "known_falsely_rejected (FRR)": 0.15625,
+  "known_misidentified": 0.0,
+  "unknown_falsely_accepted (FAR)": 0.3,
+  "unknown_rejected": 0.7,
+  "threshold": 0.26901811946908494,
+  "test_auc": 0.8914062500000001,
+  "config": {
+    "pca_components": 91,
+    "k": 1,
+    "metric": "cosine",
+    "preprocessing": "Original"
+  }
+}

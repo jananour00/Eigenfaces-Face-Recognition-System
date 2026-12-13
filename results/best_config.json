@@ -1,0 +1,6 @@
+{
+  "pca_components": 91,
+  "k": 1,
+  "metric": "cosine",
+  "preprocessing": "Original"
+}

@@ -1,0 +1,23 @@
+type,detail
+Falsely rejected,true 40 d=0.355>thr
+Falsely rejected,true 26 d=0.287>thr
+Falsely rejected,true 10 d=0.276>thr
+Falsely rejected,true 35 d=0.289>thr
+Falsely rejected,true 35 d=0.510>thr
+Falsely rejected,true 12 d=0.288>thr
+Falsely rejected,true 3 d=0.396>thr
+Falsely rejected,true 3 d=0.277>thr
+Falsely rejected,true 11 d=0.395>thr
+Misidentified,true 19 -> pred 8 d=0.426
+Unknown accepted,unknown 5 d=0.173
+Unknown accepted,unknown 5 d=0.204
+Unknown accepted,unknown 5 d=0.146
+Unknown accepted,unknown 5 d=0.149
+Unknown accepted,unknown 13 d=0.259
+Unknown accepted,unknown 28 d=0.175
+Unknown accepted,unknown 28 d=0.227
+Unknown accepted,unknown 28 d=0.164
+Unknown accepted,unknown 28 d=0.248
+Unknown accepted,unknown 38 d=0.199
+Unknown accepted,unknown 38 d=0.219
+Unknown accepted,unknown 38 d=0.260

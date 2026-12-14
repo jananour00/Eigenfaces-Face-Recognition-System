@@ -13,6 +13,66 @@ from src.backend.service import RecognitionService, load_split, best_config
 
 st.set_page_config(page_title="Eigenfaces Recognition", page_icon="👤", layout="wide")
 
+st.markdown("""
+<style>
+.stApp {
+    background:
+        radial-gradient(ellipse at 12% 0%, rgba(108, 99, 255, 0.12), transparent 34%),
+        radial-gradient(ellipse at 92% 10%, rgba(0, 190, 170, 0.11), transparent 30%),
+        #f7f8ff;
+}
+[data-testid="stAppViewContainer"] { background: transparent; }
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #eeedff 0%, #e4f8f5 100%);
+    border-right: 1px solid rgba(108, 99, 255, 0.12);
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] strong { color: #5146c8; }
+.block-container { padding-top: 2rem; padding-bottom: 3rem; }
+.hero {
+    padding: 2rem 2.2rem;
+    margin: 0 0 1.5rem;
+    border-radius: 24px;
+    color: white;
+    background: linear-gradient(115deg, #5146c8 0%, #7569ed 48%, #16a995 100%);
+    box-shadow: 0 14px 36px rgba(81, 70, 200, 0.22);
+}
+.hero-kicker {
+    margin-bottom: .45rem;
+    color: #dcd9ff;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+.hero h1 { margin: 0; color: white; font-size: clamp(2rem, 4vw, 3rem); }
+.hero p { margin: .55rem 0 0; color: #edfdfa; font-size: 1.05rem; }
+[data-testid="stMetric"] {
+    padding: 1rem 1.1rem;
+    border: 1px solid rgba(108, 99, 255, 0.13);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 7px 22px rgba(57, 65, 120, 0.07);
+}
+[data-testid="stMetricLabel"] { color: #5d6380; }
+[data-testid="stMetricValue"] { color: #5146c8; }
+[data-baseweb="tab-list"] { gap: .55rem; }
+[data-baseweb="tab"] {
+    padding: .65rem 1rem;
+    border-radius: 12px 12px 0 0;
+    background: rgba(108, 99, 255, 0.07);
+}
+[data-baseweb="tab"][aria-selected="true"] {
+    color: #5146c8;
+    background: white;
+}
+[data-testid="stImage"] img {
+    border-radius: 14px;
+    box-shadow: 0 6px 18px rgba(35, 44, 90, 0.12);
+}
+div[data-testid="stAlert"] { border-radius: 14px; }
+</style>
+""", unsafe_allow_html=True)
+
 
 @st.cache_resource
 def get_split():
@@ -64,7 +124,13 @@ st.sidebar.markdown(f"""**Selected configuration**
 - Preprocessing: {prep}
 - Threshold: {threshold:.3f} (calibrated {cal:.3f})""")
 
-st.title("Eigenfaces Face Recognition System")
+st.markdown("""
+<div class="hero">
+    <div class="hero-kicker">Computer vision · PCA + KNN</div>
+    <h1>Eigenfaces Face Recognition</h1>
+    <p>Explore face matching, tune the model, and evaluate open-set recognition.</p>
+</div>
+""", unsafe_allow_html=True)
 tab_rec, tab_eval = st.tabs(["Recognition", "Evaluation Dashboard"])
 
 # ------------------------------------------------------------------ recognition
@@ -92,7 +158,10 @@ with tab_rec:
         with left:
             st.image(r["annotated"], caption="Input" + (" (face detected)" if detect and r["face_found"] else ""))
             if detect and not r["face_found"]:
-                st.warning("No face detected - the whole image was used.")
+                st.warning(
+                    "No face detected. The whole image was used; try a clear, front-facing "
+                    "photo with good lighting, or turn detection off for an already-cropped face."
+                )
         with right:
             if r["is_known"]:
                 st.success(f"Predicted person: **s{r['predicted']}**")
@@ -113,6 +182,67 @@ with tab_rec:
             cols = st.columns(len(r["neighbors"]))
             for col, nb in zip(cols, r["neighbors"]):
                 col.image(nb["image"], caption=f"s{nb['label']} - d={nb['distance']:.3f}")
+
+            with st.expander("PCA walkthrough for this image"):
+                pca = service.model.pca_
+                input_vector = r["preprocessed"].astype(np.float64).ravel() / 255.0
+                centered = input_vector - pca.mean_
+                projection = np.asarray(r["projection"])
+                reconstruction = pca.inverse_transform(projection.reshape(1, -1))[0]
+                effective_components = projection.size
+                image_shape = (config.IMG_H, config.IMG_W)
+
+                st.markdown("#### Step 1 · Prepare the face")
+                st.caption(
+                    "The face sent to the model is resized/cropped, then the selected "
+                    f"preprocessing ({prep}) is applied."
+                )
+                step1a, step1b = st.columns(2)
+                step1a.image(r["face"], caption="Face used by the model")
+                step1b.image(r["preprocessed"], caption=f"Preprocessed: {prep}")
+
+                st.markdown("#### Step 2 · Subtract the training mean")
+                st.caption(
+                    "PCA centers the image by subtracting the average training face. "
+                    "The heatmap shows pixel differences from that mean."
+                )
+                step2a, step2b = st.columns(2)
+                mean_face = np.clip(pca.mean_.reshape(image_shape) * 255, 0, 255).astype(np.uint8)
+                step2a.image(mean_face, caption="Mean training face")
+                centered_fig, centered_ax = plt.subplots(figsize=(3.2, 3.2))
+                centered_ax.imshow(centered.reshape(image_shape), cmap="coolwarm", vmin=-0.5, vmax=0.5)
+                centered_ax.set_title("Centered face")
+                centered_ax.axis("off")
+                step2b.pyplot(centered_fig, clear_figure=True)
+
+                st.markdown("#### Step 3 · Project onto eigenfaces")
+                variance = pca.variance_kept(effective_components)
+                st.caption(
+                    f"The image is represented by {effective_components} available PCA "
+                    f"components ({variance:.1%} of training variance retained). "
+                    "Bars show the first 10 component scores."
+                )
+                score_count = min(10, effective_components)
+                score_fig, score_ax = plt.subplots(figsize=(7, 2.5))
+                score_ax.bar(
+                    [f"PC{i + 1}" for i in range(score_count)],
+                    projection[:score_count],
+                    color=["#6257D9" if value >= 0 else "#17A995"
+                           for value in projection[:score_count]],
+                )
+                score_ax.set_ylabel("Projection score")
+                score_ax.axhline(0, color="#64748b", linewidth=0.8)
+                st.pyplot(score_fig, clear_figure=True)
+
+                st.markdown("#### Step 4 · Reconstruct from the selected components")
+                st.caption(
+                    "PCA rebuilds an approximation using the selected eigenfaces. "
+                    "With fewer components, fine detail is lost."
+                )
+                reconstructed_face = np.clip(reconstruction.reshape(image_shape) * 255, 0, 255).astype(np.uint8)
+                step4a, step4b = st.columns(2)
+                step4a.image(r["preprocessed"], caption="Input to PCA")
+                step4b.image(reconstructed_face, caption="PCA reconstruction")
 
 # ------------------------------------------------------------------ dashboard
 with tab_eval:

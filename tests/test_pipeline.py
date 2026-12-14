@@ -6,6 +6,7 @@ import pytest
 from sklearn.neighbors import KNeighborsClassifier
 from src import config
 from src.data.split import make_open_set_split
+from src.detection.face_detector import FaceDetector
 from src.evaluation.metrics import eer, roc_auc
 from src.models.knn import KNNClassifier
 from src.models.pca import PCAScratch
@@ -48,6 +49,32 @@ def test_preprocess_shapes_and_dtype():
     for m in config.PREPROCESSING_GRID:
         out = preprocess(img, m)
         assert out.shape == img.shape and out.dtype == np.uint8
+
+
+def test_face_detector_retries_with_histogram_equalization():
+    class RetryCascade:
+        def __init__(self):
+            self.calls = 0
+
+        def empty(self):
+            return False
+
+        def detectMultiScale(self, image, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return ()
+            return np.array([[30, 20, 40, 40]])
+
+    detector = FaceDetector.__new__(FaceDetector)
+    detector.cascade = RetryCascade()
+    image = np.zeros((100, 100), dtype=np.uint8)
+
+    face, box, found = detector.detect(image)
+
+    assert found
+    assert box == (30, 16, 40, 48)
+    assert face.shape == (config.IMG_H, config.IMG_W)
+    assert detector.cascade.calls == 2
 
 
 def test_split_is_disjoint_and_open_set():

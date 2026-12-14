@@ -14,7 +14,13 @@ class FaceDetector:
         """Returns (face_crop_112x92, box or None, found_bool)."""
         if self.cascade.empty():                      # cascade file missing -> graceful fallback
             return cv2.resize(gray, (config.IMG_W, config.IMG_H)), None, False
-        faces = self.cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
+
+        faces = self.cascade.detectMultiScale(
+            gray, scaleFactor=1.05, minNeighbors=4, minSize=(24, 24))
+        if len(faces) == 0:
+            enhanced = cv2.equalizeHist(gray)
+            faces = self.cascade.detectMultiScale(
+                enhanced, scaleFactor=1.05, minNeighbors=4, minSize=(24, 24))
         if len(faces) == 0:
             return cv2.resize(gray, (config.IMG_W, config.IMG_H)), None, False
         x, y, w, h = max(faces, key=lambda f: f[2] * f[3])       # largest face

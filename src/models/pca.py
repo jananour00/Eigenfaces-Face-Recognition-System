@@ -1,38 +1,87 @@
+
 import numpy as np
 
 
-def pairwise_distances(A, B, metric="euclidean"):
-    if metric == "euclidean":
-        d2 = (A ** 2).sum(1)[:, None] + (B ** 2).sum(1)[None, :] - 2 * A @ B.T
-        return np.sqrt(np.maximum(d2, 0))
-    if metric == "cosine":
-        An = A / np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-12)
-        Bn = B / np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-12)
-        return 1.0 - An @ Bn.T                        # cosine distance in [0, 2]
-    raise ValueError(f"Unknown metric: {metric}")
+class PCAScratch:
 
+    def fit(self, X):
+        # Step 1: Convert input to NumPy array
+        X = np.asarray(X, dtype=np.float64)
 
-class KNNClassifier:
-    def __init__(self, k=1, metric="euclidean"):
-        self.k, self.metric = k, metric.lower()
+        n_samples, n_features = X.shape
 
-    def fit(self, X, y):
-        self.X_, self.y_ = np.asarray(X), np.asarray(y)
+        # Step 2: Calculate the mean of each feature
+        self.mean_ = np.mean(X, axis=0)
+
+        # Step 3: Center the data
+        X_centered = X - self.mean_
+
+        # Step 4: Calculate covariance matrix
+        covariance_matrix = (
+            X_centered.T @ X_centered
+        ) / (n_samples - 1)
+
+        # Step 5: Calculate eigenvalues and eigenvectors
+        eigenvalues, eigenvectors = np.linalg.eig(
+            covariance_matrix
+        )
+
+        # Step 6: Sort eigenvalues in descending order
+        sorted_indices = np.argsort(eigenvalues)[::-1]
+
+        eigenvalues = eigenvalues[sorted_indices]
+        eigenvectors = eigenvectors[:, sorted_indices]
+
+        # Step 7: Store principal components
+        self.components_ = eigenvectors.T
+
+        # Step 8: Store explained variance
+        self.explained_variance_ = eigenvalues
+
+        # Step 9: Calculate explained variance ratio
+        self.explained_variance_ratio_ = (
+            eigenvalues / np.sum(eigenvalues)
+        )
+
         return self
 
-    def kneighbors(self, Q):
-        D = pairwise_distances(np.asarray(Q), self.X_, self.metric)
-        idx = np.argsort(D, axis=1)[:, : self.k]
-        return np.take_along_axis(D, idx, axis=1), idx
+    @property
+    def max_components(self):
+        return self.components_.shape[0]
 
-    def predict(self, Q):
-        """Returns (labels, nearest_distance). Majority vote; ties -> smaller summed distance."""
-        dist, idx = self.kneighbors(Q)
-        labels = []
-        for d_row, i_row in zip(dist, idx):
-            votes = {}
-            for d, i in zip(d_row, i_row):
-                c, s = votes.get(self.y_[i], (0, 0.0))
-                votes[self.y_[i]] = (c + 1, s + d)
-            labels.append(min(votes, key=lambda l: (-votes[l][0], votes[l][1])))
-        return np.array(labels), dist[:, 0]
+    def transform(self, X, n_components=None):
+
+        if n_components is None:
+            k = self.max_components
+        else:
+            k = n_components
+
+        X = np.asarray(X, dtype=np.float64)
+
+        # Center the data
+        X_centered = X - self.mean_
+
+        # Project data onto principal components
+        Z = X_centered @ self.components_[:k].T
+
+        return Z
+
+    def inverse_transform(self, Z):
+
+        k = Z.shape[1]
+
+        # Reconstruct original data
+        X_reconstructed = (
+            Z @ self.components_[:k]
+        ) + self.mean_
+
+        return X_reconstructed
+
+    def variance_kept(self, n_components):
+
+        return float(
+            np.sum(
+                self.explained_variance_ratio_[:n_components]
+            )
+        )
+        

@@ -1,29 +1,38 @@
 import numpy as np
 
 
-class PCAScratch:
-    """PCA (eigenfaces) from scratch using SVD of the centred data matrix."""
+def pairwise_distances(A, B, metric="euclidean"):
+    if metric == "euclidean":
+        d2 = (A ** 2).sum(1)[:, None] + (B ** 2).sum(1)[None, :] - 2 * A @ B.T
+        return np.sqrt(np.maximum(d2, 0))
+    if metric == "cosine":
+        An = A / np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-12)
+        Bn = B / np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-12)
+        return 1.0 - An @ Bn.T                        # cosine distance in [0, 2]
+    raise ValueError(f"Unknown metric: {metric}")
 
-    def fit(self, X):
-        X = np.asarray(X, dtype=np.float64)
-        self.mean_ = X.mean(axis=0)
-        _, S, Vt = np.linalg.svd(X - self.mean_, full_matrices=False)
-        self.components_ = Vt                         # rows = eigenfaces
-        self.explained_variance_ = S ** 2 / (len(X) - 1)
-        self.explained_variance_ratio_ = self.explained_variance_ / self.explained_variance_.sum()
+
+class KNNClassifier:
+    def __init__(self, k=1, metric="euclidean"):
+        self.k, self.metric = k, metric.lower()
+
+    def fit(self, X, y):
+        self.X_, self.y_ = np.asarray(X), np.asarray(y)
         return self
 
-    @property
-    def max_components(self):
-        return self.components_.shape[0]
+    def kneighbors(self, Q):
+        D = pairwise_distances(np.asarray(Q), self.X_, self.metric)
+        idx = np.argsort(D, axis=1)[:, : self.k]
+        return np.take_along_axis(D, idx, axis=1), idx
 
-    def transform(self, X, n_components=None):
-        k = n_components or self.max_components
-        return (np.asarray(X, dtype=np.float64) - self.mean_) @ self.components_[:k].T
-
-    def inverse_transform(self, Z):
-        k = Z.shape[1]
-        return Z @ self.components_[:k] + self.mean_
-
-    def variance_kept(self, n_components):
-        return float(self.explained_variance_ratio_[:n_components].sum())
+    def predict(self, Q):
+        """Returns (labels, nearest_distance). Majority vote; ties -> smaller summed distance."""
+        dist, idx = self.kneighbors(Q)
+        labels = []
+        for d_row, i_row in zip(dist, idx):
+            votes = {}
+            for d, i in zip(d_row, i_row):
+                c, s = votes.get(self.y_[i], (0, 0.0))
+                votes[self.y_[i]] = (c + 1, s + d)
+            labels.append(min(votes, key=lambda l: (-votes[l][0], votes[l][1])))
+        return np.array(labels), dist[:, 0]
